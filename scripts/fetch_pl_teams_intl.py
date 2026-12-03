@@ -1,4 +1,4 @@
-# scripts/fetch_pl_teams_intl.py  v10
+# scripts/fetch_pl_teams_intl.py  v12
 # v9 REWRITE: /fixtures/league/{id} DOES NOT EXIST - it returns a welcome page.
 # Real endpoints (verified 2026-12-03):
 #   GET /fixtures/date/{YYYY-MM-DD}  -> {"success":true,"date":...,"data":[{id,home_id,away_id,date,...,league_id,league_name,status,...}]}
@@ -103,11 +103,19 @@ def norm_player(p, side):
             "shirt": p.get("shirt") or p.get("number") or p.get("jersey")}
 
 def _player_key(name):
-    # "B. White" / "V. Gyokeres" style - match lineups vs events on surname + initial
+    # v12 FIX: initial + surname, NOT surname alone.
+    # v10/v11 bug: "Javi Rodriguez" (Celta) and "A. Rodriguez" (Bournemouth)
+    # share surname "rodriguez", so A. Rodriguez's goal was credited to BOTH.
+    # "Javi Rodriguez" -> ("j","rodriguez"); "A. Rodriguez" -> ("a","rodriguez")
+    import unicodedata, re as _re
     n = str(name or "").strip().lower()
+    n = "".join(c for c in unicodedata.normalize("NFD", n) if unicodedata.category(c) != "Mn")
     parts = n.replace(".", " ").split()
-    if not parts: return ""
-    return parts[-1]  # surname - good enough within one match, both sources use same abbreviation
+    if not parts: return ("", "")
+    surname = _re.sub(r"[^a-z]", "", parts[-1])
+    first = parts[0]
+    initial = first[0] if first else ""
+    return (initial, surname)
 
 def players_from_lineups(lineups_resp, events):
     # lineups_resp: {"data": {"home": {"starters": [...], "substitutes"/"bench"/"subs": [...]}, "away": {...}}}
@@ -118,6 +126,9 @@ def players_from_lineups(lineups_resp, events):
     for ev in events or []:
         if not isinstance(ev, dict): continue
         t = str(ev.get("event_type") or "").lower()
+        # v12: own goals do NOT credit the scorer - skip them entirely
+        info = str(ev.get("extra_info") or "").lower()
+        if "own" in t or "own" in info: continue
         if t not in ("goal", "assist"): continue
         k = _player_key(ev.get("player_name"))
         if not k: continue
@@ -246,8 +257,10 @@ def main():
         time.sleep(0.2)
     all_matches = [m for m in all_matches if not m.pop("_drop", False)]
     print(f"Kept {len(all_matches)} matches, skipped {skipped_non_pl} non-PL club games, skipped {skipped_other_league} other-league games, enriched {enriched} FT")
-    if not all_matches:
+    if not all_matches and not OUT.exists():
         print("REFUSING to overwrite cache with empty fetch"); return
+    if not all_matches:
+        print("Fetch found nothing new - keeping existing cache untouched"); return
     OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = {"fetchedAt": datetime.now(timezone.utc).isoformat(), "source": "SportAPI",
                "competitions": COMPETITIONS, "matches": all_matches,
@@ -255,7 +268,32 @@ def main():
     OUT.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     INDEX.write_text(json.dumps({"fetchedAt": payload["fetchedAt"], "matches": len(all_matches),
                                  "enriched": enriched, "file": "pl_teams_europe_cups_intl.json"}, ensure_ascii=False), encoding="utf-8")
-    print(f"Wrote {OUT} - {len(all_matches)} matches")
+    # v11 DAILY MERGE: merge into existing cache instead of replacing it.
+    # Daily run fetches past=1..2 days + future; old matches in the cache stay
+    # until they age out (>14 days old). New/updated matches overwrite by id.
+    merged = {}
+    if OUT.exists():
+        try:
+            old = json.loads(OUT.read_text(encoding="utf-8"))
+            for om in old.get("matches", []):
+                if isinstance(om, dict) and om.get("id") is not None:
+                    merged[om["id"]] = om
+            print(f"Loaded {len(merged)} matches from existing cache")
+        except Exception as e:
+            print(f"Could not read existing cache, starting fresh: {e}")
+    for m in all_matches:
+        merged[m["id"]] = m
+    # prune: drop finished matches older than 14 days, keep all future/unfinished
+    cutoff = today - timedelta(days=14)
+    pruned = []
+    for m in merged.values():
+        d0 = parse_date(m.get("date"))
+        if d0 and d0 < cutoff and str(m.get("status") or "") in FT:
+            continue
+        pruned.append(m)
+    pruned.sort(key=lambda x: (str(x.get("date") or ""), str(x.get("id") or "")))
+    print(f"Merged -> {len(pruned)} matches after prune (was {len(merged)} in merge pool)")
+    all_matches = pruned
 
 if __name__ == "__main__":
     main()
