@@ -159,7 +159,7 @@ def players_from_lineups(lineups_resp, events):
 
 def main():
     today = datetime.now(timezone.utc).date()
-    past = int(os.environ.get("WINDOW_PAST_DAYS", "25"))
+    past = int(os.environ.get("WINDOW_PAST_DAYS", "2"))
     fut = int(os.environ.get("WINDOW_FUTURE_DAYS", "14"))
     win_start, win_end = today - timedelta(days=past), today + timedelta(days=fut)
     print(f"Window {win_start} .. {win_end} (past={past} future={fut})")
