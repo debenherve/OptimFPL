@@ -1,4 +1,5 @@
-# scripts/fetch_pl_teams_intl.py  v7
+# scripts/fetch_pl_teams_intl.py  TEST - UCL + UNL only
+# Do NOT deploy as the real script. Writes to cache/test_ucl_unl.json only.
 # Once-daily pull: PL teams in Europe/Cups + internationals
 # v7 change: club competitions are FILTERED to matches involving a PL team.
 # CSKA Sofia v Trabzonspor etc. are dropped entirely - they were noise that
@@ -12,14 +13,12 @@ from pathlib import Path
 
 KEY = os.environ.get("SPORTAPI_KEY", "")
 BASE = "https://sportapi.ai/api"
-OUT = Path("cache/pl_teams_europe_cups_intl.json")
-INDEX = Path("cache/index.json")
+OUT = Path("cache/test_ucl_unl.json")
+INDEX = Path("cache/test_index.json")
 COMPETITIONS = {
-    "UCL": 18, "UEL": 22, "UECL": 23, "FAC": 58, "EFL": 25, "CSH": 26, "USC": 27,
-    "UNL": 35, "WCQ_EUR": 74, "WCQ_AFR": 103, "WCQ_ASIA": 110, "WCQ_NCA": 104,
-    "WCQ_SAM": 105, "WCQ_INT": 75, "WC": 14022, "INTL": 71, "FRIENDLY": 42234,
+    "UCL": 18, "UNL": 35,
 }
-INTL_CODES = {"UNL","WCQ_EUR","WCQ_AFR","WCQ_ASIA","WCQ_NCA","WCQ_SAM","WCQ_INT","WC","INTL","FRIENDLY"}  # FRIENDLY = intl friendlies, NOT club friendlies - unfiltered
+INTL_CODES = {"UNL","WCQ_EUR","WCQ_AFR","WCQ_ASIA","WCQ_NCA","WCQ_SAM","WCQ_INT","WC","INTL"}
 # PL 2026-27 incl. Coventry (promoted). Match on normalised team name.
 # 2026-27 Premier League, verified 2026-12-03:
 # West Ham + Wolves RELEGATED to Championship, Hull + Ipswich PROMOTED.
@@ -121,7 +120,11 @@ def players_from_detail(detail):
 
 def main():
     today = datetime.now(timezone.utc).date()
-    win_start, win_end = today - timedelta(days=14), today + timedelta(days=1)
+    # v8: window applies to KEEPING matches, not only to enrichment.
+    # v7 kept every match the league endpoint ever returned (2025 WCQ, 2025 CSH...).
+    # TEST ONLY: -30/+14 so UNL games from 11/11/2026 are included
+    # (11 Nov is 22 days before 03 Dec, so -14 cut them off at 19 Nov).
+    win_start, win_end = today - timedelta(days=30), today + timedelta(days=14)
     all_matches, enriched, skipped_non_pl = [], 0, 0
     for code, lid in COMPETITIONS.items():
         print(f"Pulling {code} (league {lid})...")
@@ -132,6 +135,10 @@ def main():
             elif isinstance(data, list): fixtures = data
         for m in fixtures:
             if not isinstance(m, dict): continue
+            # v8: drop anything outside -14/+14 days FIRST, for every competition.
+            d0 = parse_date(m.get("date"))
+            if d0 is None or not (win_start <= d0 <= win_end):
+                continue
             # Club comps: PL team only. Intl: keep all.
             if code not in INTL_CODES and not is_pl_match(m):
                 skipped_non_pl += 1; continue
@@ -154,6 +161,12 @@ def main():
         if status in FT and d and win_start <= d <= win_end:
             detail = get(f"/fixtures/{m['id']}")
             players = players_from_detail(detail) if detail else None
+            # v8: CSKA Sofia v Trabzonspor returned all-0 minutes yet goals
+            # for Salah/Onana etc. - a bogus/predicted lineup. Discard it
+            # rather than caching lies; a later run can re-fetch it.
+            if players and status in FT and sum(p.get("minutes", 0) for p in players) == 0:
+                print(f"  BOGUS lineup (all 0') discarded for FT {m['id']} {m.get('home_team')} v {m.get('away_team')}")
+                players = None
             if players:
                 m["players"] = players; enriched += 1
             else:
@@ -165,7 +178,7 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = {"fetchedAt": datetime.now(timezone.utc).isoformat(), "source": "SportAPI",
                "competitions": COMPETITIONS, "matches": all_matches,
-               "note": "Club comps filtered to PL teams only. No Premier League - PL is FPL direct"}
+               "note": "TEST ONLY: UCL + UNL. Club comps filtered to PL teams only. No Premier League - PL is FPL direct"}
     OUT.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     INDEX.write_text(json.dumps({"fetchedAt": payload["fetchedAt"], "matches": len(all_matches),
                                  "enriched": enriched, "file": "pl_teams_europe_cups_intl.json"}, ensure_ascii=False), encoding="utf-8")
