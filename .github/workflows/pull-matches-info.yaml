@@ -1,0 +1,29 @@
+name: Pull PL teams + Internationals - once a day
+
+on:
+  schedule:
+    - cron: "0 6 * * *"  # 06:00 UTC once a day - covers yesterday fully
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch SportAPI once a day
+        env:
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+        run: python scripts/fetch_pl_teams_intl.py
+      - name: Commit cache
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add cache/
+          git diff --cached --quiet || git commit -m "Daily PL teams + intl cache"
+          git push
