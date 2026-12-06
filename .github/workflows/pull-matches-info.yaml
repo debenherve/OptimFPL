@@ -2,7 +2,7 @@ name: Pull PL teams + Internationals - once a day
 
 on:
   schedule:
-    - cron: "0 6 * * *"  # 06:00 UTC once a day - covers yesterday fully
+    - cron: "23 0 * * *"  # 00:23 UTC once a day - covers yesterday fully
   workflow_dispatch:
 
 permissions:
