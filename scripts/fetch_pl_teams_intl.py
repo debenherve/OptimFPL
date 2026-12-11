@@ -1,12 +1,11 @@
-# scripts/fetch_pl_teams_intl.py  v12
-# v9 REWRITE: /fixtures/league/{id} DOES NOT EXIST - it returns a welcome page.
-# Real endpoints (verified 2026-12-03):
+# scripts/fetch_pl_teams_intl.py  v14
+# v14 FIX: never overwrite players with no-players in merge.
+# v13 FIX: v12 overwrote cache BEFORE merging, so merge was dead code.
+# Endpoints (verified 2026-12-03):
 #   GET /fixtures/date/{YYYY-MM-DD}  -> {"success":true,"date":...,"data":[{id,home_id,away_id,date,...,league_id,league_name,status,...}]}
 #   GET /fixtures/{id}              -> {"success":true,"fixture":{...}}
+#   GET /fixtures/{id}/lineups      -> {"success":true,"fixture_id":...,"data":{"home":{"starters":[{name,mins_played}]}}}
 #   GET /leagues/{id}               -> {"success":true,...,"teams":[{id,name,...}]}
-# Strategy: loop over dates in window, keep only our leagues,
-# club comps filtered to PL teams (via id->name map built from /leagues/{id}),
-# internationals unfiltered. Never overwrite good cache with empty fetch.
 import os, json, time, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
@@ -19,7 +18,6 @@ COMPETITIONS = {
     "UCL": 18, "UEL": 22, "UECL": 23, "FAC": 58, "EFL": 25, "CSH": 26, "USC": 27,
     "UNL": 35, "WCQ_EUR": 74, "WCQ_AFR": 103, "WCQ_ASIA": 110, "WCQ_NCA": 104,
     "WCQ_SAM": 105, "WCQ_INT": 75, "WC": 14022, "INTL": 71,
-    # FRIENDLY 42234 REMOVED: club friendlies worldwide, not internationals.
 }
 LEAGUE_BY_ID = {v: k for k, v in COMPETITIONS.items()}
 INTL_CODES = {"UNL","WCQ_EUR","WCQ_AFR","WCQ_ASIA","WCQ_NCA","WCQ_SAM","WCQ_INT","WC","INTL"}
@@ -68,7 +66,6 @@ def unwrap_detail(detail):
         if isinstance(v, list) and v and isinstance(v[0], dict): return v[0]
     return detail
 def name_from_detail(d):
-    # try every plausible name field, return (home_name, away_name)
     def pick(prefix):
         for key in (f"{prefix}_team", prefix, f"{prefix}_name"):
             v = d.get(key)
@@ -103,10 +100,6 @@ def norm_player(p, side):
             "shirt": p.get("shirt") or p.get("number") or p.get("jersey")}
 
 def _player_key(name):
-    # v12 FIX: initial + surname, NOT surname alone.
-    # v10/v11 bug: "Javi Rodriguez" (Celta) and "A. Rodriguez" (Bournemouth)
-    # share surname "rodriguez", so A. Rodriguez's goal was credited to BOTH.
-    # "Javi Rodriguez" -> ("j","rodriguez"); "A. Rodriguez" -> ("a","rodriguez")
     import unicodedata, re as _re
     n = str(name or "").strip().lower()
     n = "".join(c for c in unicodedata.normalize("NFD", n) if unicodedata.category(c) != "Mn")
@@ -118,15 +111,12 @@ def _player_key(name):
     return (initial, surname)
 
 def players_from_lineups(lineups_resp, events):
-    # lineups_resp: {"data": {"home": {"starters": [...], "substitutes"/"bench"/"subs": [...]}, "away": {...}}}
     d = lineups_resp.get("data") if isinstance(lineups_resp, dict) else None
     if not isinstance(d, dict): return None
-    # goals/assists per player from fixture events
-    ga = {}  # surname -> {"goals": n, "assists": n}
+    ga = {}
     for ev in events or []:
         if not isinstance(ev, dict): continue
         t = str(ev.get("event_type") or "").lower()
-        # v12: own goals do NOT credit the scorer - skip them entirely
         info = str(ev.get("extra_info") or "").lower()
         if "own" in t or "own" in info: continue
         if t not in ("goal", "assist"): continue
@@ -139,7 +129,6 @@ def players_from_lineups(lineups_resp, events):
     for side in ("home", "away"):
         team = d.get(side)
         if not isinstance(team, dict): continue
-        # starters + every other player list in the side dict (substitutes/bench/subs - name varies)
         seen_names = set()
         for key, lst in team.items():
             if not isinstance(lst, list): continue
@@ -159,11 +148,10 @@ def players_from_lineups(lineups_resp, events):
 
 def main():
     today = datetime.now(timezone.utc).date()
-    past = int(os.environ.get("WINDOW_PAST_DAYS", "6"))
+    past = int(os.environ.get("WINDOW_PAST_DAYS", "2"))
     fut = int(os.environ.get("WINDOW_FUTURE_DAYS", "14"))
     win_start, win_end = today - timedelta(days=past), today + timedelta(days=fut)
     print(f"Window {win_start} .. {win_end} (past={past} future={fut})")
-    # 1) Build team id -> name map from /leagues/{id} (16 calls, one per league)
     id_to_name = {}
     for code, lid in COMPETITIONS.items():
         data = get(f"/leagues/{lid}")
@@ -173,7 +161,6 @@ def main():
                     id_to_name[t["id"]] = t["name"]
         time.sleep(0.2)
     print(f"Team map: {len(id_to_name)} teams")
-    # 2) Loop dates, keep only our leagues
     all_matches, skipped_non_pl, skipped_other_league = [], 0, 0
     d = win_start
     while d <= win_end:
@@ -190,8 +177,6 @@ def main():
                 skipped_other_league += 1; continue
             home_name = id_to_name.get(m.get("home_id")) or m.get("home_team") or ""
             away_name = id_to_name.get(m.get("away_id")) or m.get("away_team") or ""
-            # Club comps: PL team only. If name unknown, keep it and let detail resolve it below;
-            # unknown-name club matches are rare - detail call will confirm.
             if code not in INTL_CODES:
                 home_pl = norm(home_name) in PL_TEAMS
                 away_pl = norm(away_name) in PL_TEAMS
@@ -209,13 +194,11 @@ def main():
             })
         d += timedelta(days=1)
         time.sleep(0.2)
-    # dedup
     seen, dedup = set(), []
     for m in all_matches:
         if m.get("id") in seen: continue
         seen.add(m.get("id")); dedup.append(m)
     all_matches = dedup
-    # 3) Resolve unknown-name club matches + enrich FT matches with players (one /fixtures/{id} call each)
     enriched = 0
     for m in all_matches:
         code = m["competition"]
@@ -231,12 +214,10 @@ def main():
         if not detail:
             continue
         dd = unwrap_detail(detail)
-        # resolve names from detail if we lacked them
         if not m.get("home_team") or not m.get("away_team"):
             hn, an = name_from_detail(dd)
             if hn: m["home_team"] = hn
             if an: m["away_team"] = an
-            # after resolving, drop non-PL club matches (names were unknown at list stage)
             if code not in INTL_CODES and m.get("home_team") and m.get("away_team"):
                 if norm(m["home_team"]) not in PL_TEAMS and norm(m["away_team"]) not in PL_TEAMS:
                     m["_drop"] = True
@@ -248,7 +229,6 @@ def main():
             players = players_from_lineups(lineups, events) if lineups else None
             if players is None:
                 print(f"  NO players for FT {m['id']} {m.get('home_team')} v {m.get('away_team')} - lineups available={lineups.get('available') if isinstance(lineups, dict) else None}")
-            # bogus lineup guard: all 0' on FT with goals = placeholder lineup
             if players and sum(p.get("minutes", 0) for p in players) == 0:
                 print(f"  BOGUS lineup (all 0') discarded for FT {m['id']} {m.get('home_team')} v {m.get('away_team')}")
                 players = None
@@ -256,21 +236,13 @@ def main():
                 m["players"] = players; enriched += 1
         time.sleep(0.2)
     all_matches = [m for m in all_matches if not m.pop("_drop", False)]
-    print(f"Kept {len(all_matches)} matches, skipped {skipped_non_pl} non-PL club games, skipped {skipped_other_league} other-league games, enriched {enriched} FT")
+    print(f"Kept {len(all_matches)} matches in window, skipped {skipped_non_pl} non-PL, skipped {skipped_other_league} other-league, enriched {enriched} FT")
     if not all_matches and not OUT.exists():
         print("REFUSING to overwrite cache with empty fetch"); return
     if not all_matches:
         print("Fetch found nothing new - keeping existing cache untouched"); return
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"fetchedAt": datetime.now(timezone.utc).isoformat(), "source": "SportAPI",
-               "competitions": COMPETITIONS, "matches": all_matches,
-               "note": "Via /fixtures/date/{date} + /fixtures/{id} (events) + /fixtures/{id}/lineups (mins). Club comps filtered to PL teams only. No Premier League - PL is FPL direct"}
-    OUT.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    INDEX.write_text(json.dumps({"fetchedAt": payload["fetchedAt"], "matches": len(all_matches),
-                                 "enriched": enriched, "file": "pl_teams_europe_cups_intl.json"}, ensure_ascii=False), encoding="utf-8")
-    # v11 DAILY MERGE: merge into existing cache instead of replacing it.
-    # Daily run fetches past=1..2 days + future; old matches in the cache stay
-    # until they age out (>14 days old). New/updated matches overwrite by id.
+
+    # v13: load OLD cache FIRST, before any write
     merged = {}
     if OUT.exists():
         try:
@@ -281,9 +253,14 @@ def main():
             print(f"Loaded {len(merged)} matches from existing cache")
         except Exception as e:
             print(f"Could not read existing cache, starting fresh: {e}")
+    # v14: New data wins by id, EXCEPT never overwrite players with no-players
     for m in all_matches:
+        old = merged.get(m["id"])
+        if old and old.get("players") and not m.get("players"):
+            m["players"] = old["players"]
+            print(f"  Kept old players for {m['id']} {m.get('home_team')} v {m.get('away_team')} (new fetch had none)")
         merged[m["id"]] = m
-    # prune: drop finished matches older than 14 days, keep all future/unfinished
+    # Prune: drop finished matches older than 14 days, keep all future/unfinished
     cutoff = today - timedelta(days=14)
     pruned = []
     for m in merged.values():
@@ -293,7 +270,16 @@ def main():
         pruned.append(m)
     pruned.sort(key=lambda x: (str(x.get("date") or ""), str(x.get("id") or "")))
     print(f"Merged -> {len(pruned)} matches after prune (was {len(merged)} in merge pool)")
-    all_matches = pruned
+
+    # Write ONCE, at the end, with the merged list
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    payload = {"fetchedAt": fetched_at, "source": "SportAPI",
+               "competitions": COMPETITIONS, "matches": pruned,
+               "note": "Via /fixtures/date/{date} + /fixtures/{id} (events) + /fixtures/{id}/lineups (mins). Club comps filtered to PL teams only. No Premier League - PL is FPL direct"}
+    OUT.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    INDEX.write_text(json.dumps({"fetchedAt": fetched_at, "matches": len(pruned),
+                                 "enriched": enriched, "file": "pl_teams_europe_cups_intl.json"}, ensure_ascii=False), encoding="utf-8")
 
 if __name__ == "__main__":
     main()
