@@ -36,6 +36,7 @@ h1{font-size:28px;margin-bottom:4px} h2{margin-top:32px;border-bottom:1px solid 
 .lang-switch button.active{background:#111;color:#fff;border-color:#111}
 nav{margin:16px 0} nav a{margin-right:14px;color:#0b5cff}
 footer{margin-top:40px;border-top:1px solid #eee;padding-top:12px;font-size:14px;color:#555}
+.lang-en{display:block}
 .lang-fr{display:none}
 </style>
 <script>
@@ -47,7 +48,11 @@ function setLang(l){
   document.documentElement.lang=l;
 }
 window.addEventListener('DOMContentLoaded',()=>{
-  var saved='en'; try{saved=localStorage.getItem('optimfpl-lang')||'en'}catch(e){}
+  var saved='en';
+  try{
+    var v=localStorage.getItem('optimfpl-lang');
+    if(v==='fr' || v==='en') saved=v;
+  }catch(e){}
   setLang(saved);
 });
 </script>
@@ -58,22 +63,24 @@ window.addEventListener('DOMContentLoaded',()=>{
 
 <div class="lang-en">
 <h1>Optim FPL — Data Policy & Deletion</h1><p class="small">Last updated: 16 November 2026 — Version 1.0</p>
-<h2>1. What data is stored?</h2><ul><li>FPL Team IDs you enter — on device only.</li><li>Followed teams, selected gameweek, display preferences — on device only.</li><li>Premium status — checked with 【entity-Google Play¦canonical_name=Google Play】 on each open, not stored on a Optim FPL server.</li><li>No Optim FPL central server: there is no central Optim FPL database containing your teams.</li></ul>
-<h2>2. Delete your data in-app (recommended)</h2><ol><li>Open Optim FPL.</li><li>Go to <strong>Settings &gt; Delete my data</strong>.</li><li>Confirm. Your Team IDs, followed teams and preferences are erased immediately from the device.</li><li>Uninstall the app to clear any local residue.</li></ol>
-<h2>3. Delete your data by email</h2><p>If you no longer have access to the app, email <strong>[CONTACT EMAIL]</strong> with subject “Delete my Optim FPL data”. Include the Team IDs if you know them. Reply within 30 days maximum.</p>
-<h2>4. 【entity-Google Play¦canonical_name=Google Play】 data</h2><p>Purchases / subscriptions are managed by 【entity-Google Play¦canonical_name=Google Play】. To manage or delete purchase history, see Play Store &gt; Payments and subscriptions. Optim FPL cannot delete Google payment history.</p>
-<h2>5. Retention</h2><p>No retention on a Optim FPL server. Local data erased on deletion / uninstall. Email requests: processed then archived 1 month maximum for proof of handling, then deleted.</p>
-<footer>Optim FPL — Contact: [CONTACT EMAIL] — CNIL complaint: cnil.fr</footer>
+<h2>1. What data is stored</h2><p>Optim FPL stores only on your device: FPL Team IDs you enter, followed teams, selected gameweek, display filters, and Premium status provided by 【entity-Google Play¦canonical_name=Google Play】. No FPL password is ever stored.</p>
+<h2>2. Where data is stored</h2><p>All your data is stored locally on your device. We do not operate our own server that stores your Team IDs or preferences.</p>
+<h2>3. How to delete your data</h2><p><strong>Option 1 — In the app:</strong> Settings &gt; Delete my data. This deletes Team IDs, followed teams, preferences and local history from your device.</p><p><strong>Option 2 — By email:</strong> send a request to <strong>[CONTACT EMAIL]</strong> with subject “Delete my data”. We will confirm what can be deleted and how.</p><p><strong>Option 3 — Uninstall:</strong> uninstalling the app deletes all local data stored by the app.</p>
+<h2>4. What is NOT deleted by the app</h2><p>Purchase / subscription records are kept by Google Play under its own rules. To delete those, use your Google account / Play Store settings.</p>
+<h2>5. Retention</h2><p>Local data is kept until you delete it in-app or uninstall the app. No retention on our side, as we do not store your data on a server.</p>
+<h2>6. Contact</h2><p>For any data question or deletion request: <strong>[CONTACT EMAIL]</strong>.</p>
+<footer>Optim FPL — Unofficial app, not affiliated with the 【entity-Premier League¦canonical_name=Premier League】 / Fantasy 【entity-Premier League¦canonical_name=Premier League】.</footer>
 </div>
 
 <div class="lang-fr">
 <h1>Optim FPL — Politique de données & suppression</h1><p class="small">Dernière mise à jour : 16 novembre 2026 — Version 1.0</p>
-<h2>1. Quelles données sont stockées ?</h2><ul><li>Team IDs FPL saisis par l’utilisateur — sur l’appareil uniquement.</li><li>Équipes suivies, gameweek sélectionnée, préférences d’affichage — sur l’appareil uniquement.</li><li>Statut Premium — vérifié auprès de Google Play à chaque ouverture, non stocké sur un serveur Optim FPL.</li><li>Aucun serveur Optim FPL : il n’y a pas de base de données centrale Optim FPL contenant vos équipes.</li></ul>
-<h2>2. Supprimer vos données dans l’app (recommandé)</h2><ol><li>Ouvrez Optim FPL.</li><li>Allez dans <strong>Paramètres &gt; Supprimer mes données</strong>.</li><li>Confirmez. Vos Team IDs, équipes suivies et préférences sont effacés immédiatement de l’appareil.</li><li>Désinstallez l’app pour effacer tout résidu local.</li></ol>
-<h2>3. Supprimer vos données par email</h2><p>Si vous n’avez plus accès à l’app, écrivez à <strong>[EMAIL DE CONTACT]</strong> avec pour objet « Suppression de mes données Optim FPL ». Précisez les Team IDs concernés si vous les connaissez. Réponse sous 30 jours maximum.</p>
-<h2>4. Données Google Play</h2><p>Les achats / abonnements sont gérés par Google Play. Pour gérer ou supprimer l’historique d’achat, voir Play Store &gt; Paiements et abonnements. Optim FPL ne peut pas supprimer l’historique de paiement Google.</p>
-<h2>5. Conservation</h2><p>Aucune conservation côté serveur Optim FPL. Données locales effacées à la suppression / désinstallation. Demandes par email : traitées puis archivées 1 mois maximum pour preuve de traitement, puis supprimées.</p>
-<footer>Optim FPL — Contact : [EMAIL DE CONTACT] — Réclamation CNIL : cnil.fr</footer>
+<h2>1. Quelles données sont stockées</h2><p>Optim FPL stocke uniquement sur votre appareil : les Team IDs FPL que vous saisissez, les équipes suivies, la gameweek sélectionnée, les filtres d’affichage, et le statut Premium fourni par 【entity-Google Play¦canonical_name=Google Play】. Aucun mot de passe FPL n’est jamais stocké.</p>
+<h2>2. Où sont stockées les données</h2><p>Toutes vos données sont stockées localement sur votre appareil. Nous n’exploitons pas de serveur qui stockerait vos Team IDs ou vos préférences.</p>
+<h2>3. Comment supprimer vos données</h2><p><strong>Option 1 — Dans l’app :</strong> Paramètres &gt; Supprimer mes données. Cela supprime les Team IDs, les équipes suivies, les préférences et l’historique local de votre appareil.</p><p><strong>Option 2 — Par email :</strong> envoyez une demande à <strong>[EMAIL DE CONTACT]</strong> avec l’objet « Supprimer mes données ». Nous vous confirmerons ce qui peut être supprimé et comment.</p><p><strong>Option 3 — Désinstallation :</strong> désinstaller l’app supprime toutes les données locales stockées par l’app.</p>
+<h2>4. Ce qui n’est PAS supprimé par l’app</h2><p>Les enregistrements d’achat / d’abonnement sont conservés par Google Play selon ses propres règles. Pour les supprimer, utilisez les paramètres de votre compte Google / Play Store.</p>
+<h2>5. Durée de conservation</h2><p>Les données locales sont conservées jusqu’à ce que vous les supprimiez dans l’app ou que vous désinstalliez l’app. Aucune conservation de notre côté, car nous ne stockons pas vos données sur un serveur.</p>
+<h2>6. Contact</h2><p>Pour toute question sur vos données ou demande de suppression : <strong>[EMAIL DE CONTACT]</strong>.</p>
+<footer>Optim FPL — Application non officielle, non affiliée à la Premier League / Fantasy Premier League.</footer>
 </div>
 
 </body>
