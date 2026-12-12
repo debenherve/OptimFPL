@@ -560,7 +560,7 @@ def main():
             print(f"  Kept old players for {m['id']} {m.get('home_team')} v {m.get('away_team')} (new fetch had none)")
         merged[m["id"]] = m
     # Prune: drop finished matches older than 14 days, keep all future/unfinished
-    cutoff = today - timedelta(days=14)
+    cutoff = today - timedelta(days=25)
     pruned = []
     for m in merged.values():
         d0 = parse_date(m.get("date"))
