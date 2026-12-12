@@ -21,7 +21,7 @@ jobs:
       - name: Run diag
         env:
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-        run: python scripts/bri-mona.py
+        run: python scripts/brig-mona.py
 
       - name: Commit diag JSON
         run: |
